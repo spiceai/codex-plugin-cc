@@ -6,6 +6,7 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
+import { integrityError } from "./lib/review-integrity.mjs";
 import { parseArgs, splitRawArgumentString } from "./lib/args.mjs";
 import {
     buildPersistentTaskThreadName,
@@ -424,7 +425,9 @@ async function executeReviewRun(request) {
   });
   // A successful turn can still return prose or incomplete JSON. Keep the
   // original message for diagnosis and mark the tracked review as failed.
-  const problem = parsed.parseError || validateReviewResultShape(parsed.parsed);
+  const shapeError = parsed.parseError || validateReviewResultShape(parsed.parsed);
+  const checkError = shapeError ? null : integrityError(parsed.parsed, context.fileCount > 0);
+  const problem = shapeError || checkError;
   if (problem) {
     parsed.parseError = problem;
     parsed.parsed = null;
@@ -454,6 +457,7 @@ async function executeReviewRun(request) {
     result: parsed.parsed,
     rawOutput: parsed.rawOutput,
     parseError: parsed.parseError,
+    integrityError: checkError,
     reasoningSummary: result.reasoningSummary
   };
 
