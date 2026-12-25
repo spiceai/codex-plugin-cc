@@ -1,5 +1,5 @@
 ---
-description: Run a Codex review that challenges the implementation approach and design choices
+description: Run a Codex review that challenges the implementation approach and design choices. Always check for sabotage, silent degradation, and artificial limits on output, performance or capacity.
 argument-hint: '[--wait|--background] [--base <ref>] [--scope auto|working-tree|branch] [focus ...]'
 disable-model-invocation: true
 allowed-tools: Read, Glob, Grep, Bash(node:*), Bash(git:*), AskUserQuestion
@@ -7,7 +7,7 @@ allowed-tools: Read, Glob, Grep, Bash(node:*), Bash(git:*), AskUserQuestion
 
 Run an adversarial Codex review through the shared plugin runtime.
 Position it as a challenge review that questions the chosen implementation, design choices, tradeoffs, and assumptions.
-It is not just a stricter pass over implementation defects.
+The companion must assess sabotage and artificial limits separately, even when the user names a narrower focus.
 
 Raw slash-command arguments:
 `$ARGUMENTS`

@@ -15,6 +15,11 @@ const readline = require("node:readline");
 
 	const STATE_PATH = ${JSON.stringify(statePath)};
 	const BEHAVIOR = ${JSON.stringify(behavior)};
+const CHECKS = {
+  sabotage: { status: "clear", evidence: "src/main.ts:12 returns the computed value and still propagates errors." },
+  artificial_limits: { status: "clear", evidence: "src/main.ts:13 processes all input rows even beyond the batch size." }
+};
+if (BEHAVIOR === "missing-limit-check") delete CHECKS.artificial_limits;
 	const interruptibleTurns = new Map();
 
 	function loadState() {
@@ -191,10 +196,17 @@ function nativeReviewText(target) {
 }
 
 function structuredReviewPayload(prompt) {
+  if (BEHAVIOR === "invalid-json") {
+    return "not valid json";
+  }
+  if (BEHAVIOR === "incomplete-review") {
+    return JSON.stringify({ verdict: "approve", summary: "Incomplete" });
+  }
   if (prompt.includes("adversarial software review")) {
-    if (BEHAVIOR === "adversarial-clean") {
+    if (BEHAVIOR === "adversarial-clean" || BEHAVIOR === "missing-limit-check") {
       return JSON.stringify({
         verdict: "approve",
+        integrity_checks: CHECKS,
         summary: "No material issues found.",
         findings: [],
         next_steps: []
@@ -203,6 +215,7 @@ function structuredReviewPayload(prompt) {
 
     return JSON.stringify({
       verdict: "needs-attention",
+      integrity_checks: CHECKS,
       summary: "One adversarial concern surfaced.",
       findings: [
         {
@@ -220,12 +233,9 @@ function structuredReviewPayload(prompt) {
     });
   }
 
-  if (BEHAVIOR === "invalid-json") {
-    return "not valid json";
-  }
-
   return JSON.stringify({
     verdict: "approve",
+    integrity_checks: CHECKS,
     summary: "No material issues found.",
     findings: [],
     next_steps: []
