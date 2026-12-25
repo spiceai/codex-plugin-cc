@@ -191,6 +191,12 @@ function nativeReviewText(target) {
 }
 
 function structuredReviewPayload(prompt) {
+  if (BEHAVIOR === "invalid-json") {
+    return "not valid json";
+  }
+  if (BEHAVIOR === "incomplete-review") {
+    return JSON.stringify({ verdict: "approve", summary: "Incomplete" });
+  }
   if (prompt.includes("adversarial software review")) {
     if (BEHAVIOR === "adversarial-clean") {
       return JSON.stringify({
@@ -218,10 +224,6 @@ function structuredReviewPayload(prompt) {
       ],
       next_steps: ["Add an empty-state test."]
     });
-  }
-
-  if (BEHAVIOR === "invalid-json") {
-    return "not valid json";
   }
 
   return JSON.stringify({

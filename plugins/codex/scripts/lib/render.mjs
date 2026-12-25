@@ -21,18 +21,24 @@ function formatLineRange(finding) {
   return `:${finding.line_start}-${finding.line_end}`;
 }
 
-function validateReviewResultShape(data) {
+export function validateReviewResultShape(data) {
   if (!data || typeof data !== "object" || Array.isArray(data)) {
     return "Expected a top-level JSON object.";
   }
   if (typeof data.verdict !== "string" || !data.verdict.trim()) {
     return "Missing string `verdict`.";
   }
+  if (!["approve", "needs-attention"].includes(data.verdict)) {
+    return "Unexpected review verdict.";
+  }
   if (typeof data.summary !== "string" || !data.summary.trim()) {
     return "Missing string `summary`.";
   }
   if (!Array.isArray(data.findings)) {
     return "Missing array `findings`.";
+  }
+  if (data.verdict === "needs-attention" && data.findings.length === 0) {
+    return "A needs-attention review must explain at least one finding.";
   }
   if (!Array.isArray(data.next_steps)) {
     return "Missing array `next_steps`.";

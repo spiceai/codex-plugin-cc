@@ -2,10 +2,8 @@
 
 Use Codex from inside Claude Code for code reviews or to delegate tasks to Codex.
 
-This plugin is for Claude Code users who want an easy way to start using Codex from the workflow
-they already have.
-
-<video src="./docs/plugin-demo.webm" controls muted playsinline autoplay></video>
+Spice AI maintains this fork of [OpenAI’s Codex plugin](https://github.com/openai/codex-plugin-cc).
+It adds review receipts and isolates job state when multiple review plugins share a Claude session.
 
 ## What You Get
 
@@ -24,13 +22,13 @@ they already have.
 Add the marketplace in Claude Code:
 
 ```bash
-/plugin marketplace add openai/codex-plugin-cc
+/plugin marketplace add spiceai/codex-plugin-cc
 ```
 
 Install the plugin:
 
 ```bash
-/plugin install codex@openai-codex
+/plugin install codex@spiceai-codex
 ```
 
 Reload plugins:
@@ -122,6 +120,24 @@ Examples:
 ```
 
 This command is read-only. It does not fix code.
+
+### Review results for automation
+
+From the checkout being reviewed, run the installed companion with the path to its plugin directory in `PLUGIN_ROOT`.
+Fetch the PR base first and replace `origin/main` with that remote branch.
+
+```bash
+node "$PLUGIN_ROOT/scripts/codex-companion.mjs" adversarial-review --base origin/main --wait --json
+```
+
+Both `review --json` and `adversarial-review --json` return `engine` and the exact `jobId` stored for that invocation.
+Use `result <jobId> --json` to retrieve it while the job is retained. Concurrent reviews can finish in any order.
+
+For a branch adversarial review, `context.head`, `context.baseSha` and `context.mergeBase` identify the commits used to build the diff.
+Check the process exit code and those commits before using `result.verdict` and `result.findings`.
+A `needs-attention` review can exit zero. A failed invocation provides no approval.
+
+The session hook exports `CODEX_COMPANION_PLUGIN_DATA` for this plugin. Standalone calls can still use `CLAUDE_PLUGIN_DATA` with a dedicated directory.
 
 ### `/codex:rescue`
 

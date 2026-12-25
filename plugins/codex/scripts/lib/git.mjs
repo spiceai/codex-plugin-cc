@@ -67,11 +67,18 @@ function measureCombinedGitOutputBytes(cwd, argSets, maxBytes) {
 }
 
 function buildBranchComparison(cwd, baseRef) {
-  const mergeBase = gitChecked(cwd, ["merge-base", "HEAD", baseRef]).stdout.trim();
+  // Resolve both endpoints once so the prompt, diff and receipt agree even
+  // when another checkout or fetch moves a ref during collection.
+  const commit = (ref) => gitChecked(cwd, ["rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`]).stdout.trim();
+  const head = commit("HEAD");
+  const baseSha = commit(baseRef);
+  const mergeBase = gitChecked(cwd, ["merge-base", head, baseSha]).stdout.trim();
   return {
+    head,
+    baseSha,
     mergeBase,
-    commitRange: `${mergeBase}..HEAD`,
-    reviewRange: `${baseRef}...HEAD`
+    commitRange: `${mergeBase}..${head}`,
+    reviewRange: `${baseSha}...${head}`
   };
 }
 
@@ -290,11 +297,12 @@ function collectBranchContext(cwd, baseRef, options = {}) {
 }
 
 function buildAdversarialCollectionGuidance(options = {}) {
-  if (options.includeDiff !== false) {
-    return "Use the repository context below as primary evidence.";
-  }
-
-  return "The repository context below is a lightweight summary. Inspect the target diff yourself with read-only git commands before finalizing findings.";
+  const evidence = options.includeDiff !== false
+    ? "Use the repository context below as primary evidence."
+    : "The repository context below is a lightweight summary. Inspect the target diff yourself with read-only git commands before finalizing findings.";
+  return options.comparison
+    ? `${evidence} Scope is pinned to \`git diff ${options.comparison.commitRange}\`.`
+    : evidence;
 }
 
 export function collectReviewContext(cwd, target, options = {}) {
@@ -341,7 +349,7 @@ export function collectReviewContext(cwd, target, options = {}) {
     fileCount: details.changedFiles.length,
     diffBytes,
     inputMode: includeDiff ? "inline-diff" : "self-collect",
-    collectionGuidance: buildAdversarialCollectionGuidance({ includeDiff }),
+    collectionGuidance: buildAdversarialCollectionGuidance({ includeDiff, comparison: details.comparison }),
     ...details
   };
 }

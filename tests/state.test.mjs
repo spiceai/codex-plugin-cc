@@ -1,3 +1,5 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -102,4 +104,22 @@ test("saveState prunes dropped job artifacts when indexed jobs exceed the cap", 
       .flatMap((jobId) => [`${jobId}.json`, `${jobId}.log`])
       .sort()
   );
+});
+
+const runNode = promisify(execFile);
+
+test("concurrent job updates preserve every review and its metadata", async () => {
+  const workspace = makeTempDir();
+  const moduleUrl = new URL("../plugins/codex/scripts/lib/state.mjs", import.meta.url);
+  const jobs = Array.from({ length: 6 }, (_, i) => `review-${i}`);
+  const worker = `
+    import { upsertJob } from ${JSON.stringify(moduleUrl)};
+    const [cwd, id] = process.argv.slice(1);
+    upsertJob(cwd, { id, kind: "adversarial-review", status: "running" });
+    upsertJob(cwd, { id, status: "completed" });
+  `;
+  await Promise.all(jobs.map((id) => runNode(process.execPath, ["--input-type=module", "-e", worker, workspace, id])));
+  const saved = JSON.parse(fs.readFileSync(resolveStateFile(workspace), "utf8"));
+  assert.deepEqual(saved.jobs.map((job) => job.id).sort(), jobs);
+  assert.ok(saved.jobs.every((job) => job.kind === "adversarial-review" && job.status === "completed"));
 });

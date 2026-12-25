@@ -54,6 +54,7 @@ import {
 } from "./lib/tracked-jobs.mjs";
 import { resolveWorkspaceRoot } from "./lib/workspace.mjs";
 import {
+  validateReviewResultShape,
   renderNativeReviewResult,
   renderReviewResult,
   renderStoredJobResult,
@@ -77,8 +78,8 @@ function printUsage() {
     [
       "Usage:",
       "  node scripts/codex-companion.mjs setup [--enable-review-gate|--disable-review-gate] [--json]",
-      "  node scripts/codex-companion.mjs review [--wait|--background] [--base <ref>] [--scope <auto|working-tree|branch>]",
-      "  node scripts/codex-companion.mjs adversarial-review [--wait|--background] [--base <ref>] [--scope <auto|working-tree|branch>] [focus text]",
+      "  node scripts/codex-companion.mjs review [--wait|--background] [--json] [--base <ref>] [--scope <auto|working-tree|branch>]",
+      "  node scripts/codex-companion.mjs adversarial-review [--wait|--background] [--json] [--base <ref>] [--scope <auto|working-tree|branch>] [focus text]",
       "  node scripts/codex-companion.mjs task [--background] [--write] [--resume-last|--resume|--fresh] [--model <model|spark>] [--effort <none|minimal|low|medium|high|xhigh>] [prompt]",
       "  node scripts/codex-companion.mjs transfer [--source <claude-jsonl>] [--json]",
       "  node scripts/codex-companion.mjs status [job-id] [--all] [--json]",
@@ -373,6 +374,8 @@ async function executeReviewRun(request) {
       onProgress: request.onProgress
     });
     const payload = {
+      engine: "codex",
+      jobId: request.jobId,
       review: reviewName,
       target,
       threadId: result.threadId,
@@ -419,14 +422,28 @@ async function executeReviewRun(request) {
     status: result.status,
     failureMessage: result.error?.message ?? result.stderr
   });
+  // A successful turn can still return prose or incomplete JSON. Keep the
+  // original message for diagnosis and mark the tracked review as failed.
+  const problem = parsed.parseError || validateReviewResultShape(parsed.parsed);
+  if (problem) {
+    parsed.parseError = problem;
+    parsed.parsed = null;
+  }
   const payload = {
+    engine: "codex",
+    jobId: request.jobId,
     review: reviewName,
     target,
     threadId: result.threadId,
     context: {
       repoRoot: context.repoRoot,
       branch: context.branch,
-      summary: context.summary
+      summary: context.summary,
+      ...(context.comparison && {
+        head: context.comparison.head,
+        baseSha: context.comparison.baseSha,
+        mergeBase: context.comparison.mergeBase
+      })
     },
     codex: {
       status: result.status,
@@ -441,7 +458,7 @@ async function executeReviewRun(request) {
   };
 
   return {
-    exitStatus: result.status,
+    exitStatus: result.status || (parsed.parsed ? 0 : 1),
     threadId: result.threadId,
     turnId: result.turnId,
     payload,
@@ -740,6 +757,7 @@ async function handleReviewCommand(argv, config) {
     job,
     (progress) =>
       executeReviewRun({
+        jobId: job.id,
         cwd,
         base: options.base,
         scope: options.scope,
